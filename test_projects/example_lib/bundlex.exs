@@ -4,6 +4,25 @@ defmodule Example.Lib.BundlexProject do
   def project do
     [
       libs: libs(),
+      natives: natives()
+    ]
+  end
+
+  defp natives do
+    [
+      example_lib_ffmpeg: [
+        src_base: "example_lib",
+        sources: ["ffmpeg_nif.c"],
+        interface: :nif,
+        os_deps: [
+          ffmpeg: [
+            {:precompiled,
+             Membrane.PrecompiledDependencyProvider.get_dependency_url(:ffmpeg, version: "6.0.1"),
+             "libavcodec"},
+            {:pkg_config, "libavcodec"}
+          ]
+        ]
+      ]
     ]
   end
 
