@@ -24,6 +24,13 @@ defmodule Bundlex.IntegrationTest do
         Enum.each(output_files, fn file -> assert File.exists?("#{base_path}/#{file}") end)
       end
 
+      test "Natives are stripped" do
+        nif = "#{@tmp}/example/_build/test/lib/example/priv/bundlex/nif/example.so"
+        # `export_foo` is a static function, so only the local symbols name it
+        {symbols, 0} = System.cmd("nm", [nif], stderr_to_stdout: true)
+        refute symbols =~ "export_foo"
+      end
+
       test "Works after changing project directory" do
         moved_path = move_proj()
         proj_cmd("mix test", project: moved_path, recompile: false)
@@ -32,6 +39,7 @@ defmodule Bundlex.IntegrationTest do
       test "Works in releases" do
         proj_cmd("mix release", recompile: false)
         File.rename!("#{@tmp}/example/_build/test/rel/example", "#{@tmp}/example_release")
+        assert Path.wildcard("#{@tmp}/example_release/**/*.o") == []
         move_proj()
 
         proj_cmd("bin/example eval \"{7, _v} = Example.Foo.foo(3, 4)\"",

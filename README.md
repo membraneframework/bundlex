@@ -31,7 +31,7 @@ defmodule MyApp.Mixfile do
 
   defp deps() do
     [
-      {:bundlex, "~> 1.5"}
+      {:bundlex, "~> 1.6"}
     ]
   end
 end
@@ -138,6 +138,14 @@ Each native can have dependencies - libs that are statically linked to it and ca
 The following command-line arguments can be passed:
 - `--store-scripts` - if set, shell scripts are stored in the project
 root folder for further analysis.
+
+NIFs, CNodes and ports compiled in the `prod` environment are stripped of debug info and local symbols. Mix compiles dependencies in `prod` unless their `:env` option says otherwise, so their natives are stripped whatever the environment of the project. Apps of an umbrella are compiled in its environment. This can be overridden with
+
+```elixir
+config :bundlex, :strip_natives, false
+```
+
+or `true`. Hex and Git dependencies are not recompiled when this setting changes, so run `mix deps.compile --force` after changing it.
 
 ### Loading NIFs in modules
 

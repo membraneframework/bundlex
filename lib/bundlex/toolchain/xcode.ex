@@ -29,7 +29,9 @@ defmodule Bundlex.Toolchain.XCode do
       "#{compiler} #{cflags}",
       "#{compiler} #{lflags}",
       native.language,
-      wrap_deps: &"-Wl,-all_load #{&1}"
+      wrap_deps: &"-Wl,-all_load #{&1}",
+      # Apple's ld treats -s as obsolete and warns about it
+      strip_flags: "-Wl,-S,-x"
     )
   end
 end
