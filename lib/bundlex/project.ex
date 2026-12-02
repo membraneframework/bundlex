@@ -46,7 +46,9 @@ defmodule Bundlex.Project do
     or just `:pkg_config`, in which case the dependency name will be used as the pkg_config name.
     - `precompiled` - Downloads the dependency from a given url and sets appropriate compilation
     and linking flags. Can be either `{:precompiled, url, libs}` or `{:precompiled, url}`, in which
-    case the dependency name will be used as the lib name.
+    case the dependency name will be used as the lib name. Only the libs the native needs are
+    copied to `priv`, which requires `objdump` (`otool` on macOS). Without it, all libs of the
+    dependency are copied.
     Precompiled dependencies can be disabled via configuration globally:
 
       ```elixir
