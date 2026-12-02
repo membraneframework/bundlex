@@ -31,7 +31,7 @@ defmodule MyApp.Mixfile do
 
   defp deps() do
     [
-      {:bundlex, "~> 1.5"}
+      {:bundlex, "~> 1.6"}
     ]
   end
 end
