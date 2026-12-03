@@ -51,6 +51,23 @@ end
 
 Now your project does not contain any C sources, but should compile successfully, and some Bundlex messages should be printed while compilation proceeds.
 
+### System dependencies
+
+Bundlex calls the tools below when a project is compiled or its native documentation is generated. The machine that runs a release of the project does not need them.
+
+| Tool | Used | Without it |
+|---|---|---|
+| C or C++ compiler | always | the compilation fails |
+| `ar` | when the project has [libs](#adding-natives-to-project) | the compilation fails |
+| `pkg-config` and `which` | by the `pkg_config` provider of an OS dependency | the provider fails |
+| `tar` | by the `precompiled` provider of an OS dependency, to extract the downloaded package | the provider fails |
+| `objdump`, or `otool` when compiling for macOS | by the `precompiled` provider since Bundlex 1.6.0, to find which libraries of the package a native needs | the project still compiles, but Bundlex prints a warning and copies all libraries of the package to the `priv` directory of the application, which makes releases bigger |
+| `doxygen` | by `mix bundlex.doxygen` | the task fails |
+
+When a provider fails, Bundlex tries the next provider of that OS dependency, and the compilation fails if there is none left. OS dependencies and their providers are described in [Bundlex.Project.native_config](https://hexdocs.pm/bundlex/Bundlex.Project.html#t:native_config/0).
+
+On Linux `objdump` is a part of `binutils`. On macOS both `objdump` and `otool` come with the Xcode Command Line Tools.
+
 ## Usage
 
 ### Adding natives to project
