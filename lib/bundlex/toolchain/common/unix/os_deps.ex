@@ -2,6 +2,7 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
   @moduledoc false
 
   alias Bundlex.Output
+  alias Bundlex.Toolchain.Common.Unix.PrecompiledLibs
 
   @spec resolve_os_deps(Bundlex.Native.t()) :: Bundlex.Native.t()
   def resolve_os_deps(native) do
@@ -128,20 +129,31 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
        is disabled in the application configuration, check the config.exs file.
        """}
     else
-      lib_names = Bunch.listify(lib_names)
+      lib_names = lib_names |> Bunch.listify() |> Enum.map(&remove_lib_prefix/1)
 
       with {:ok, dep_dir_name, dep_path} <- maybe_download_precompiled_package(name, url) do
+        copy_precompiled_libs_to_priv(dep_path, dep_dir_name, lib_names, native)
+
         {:ok, get_precompiled_cflags(dep_path),
-         get_precompiled_libs_flags(dep_path, dep_dir_name, lib_names, native)}
+         get_precompiled_libs_flags(dep_path, dep_dir_name, lib_names)}
       end
     end
   end
 
-  defp get_precompiled_libs_flags(dep_path, logical_dep_dir_name, lib_names, native) do
-    lib_path = Path.join(dep_path, "lib")
-    logical_output_path = Bundlex.Toolchain.output_path(native.app, native.interface)
-    create_relative_symlink_or_copy(lib_path, logical_output_path, logical_dep_dir_name)
+  defp copy_precompiled_libs_to_priv(dep_path, dep_dir_name, lib_names, native) do
+    output_path = Bundlex.Toolchain.output_path(native.app, native.interface)
 
+    # Bundlex versions before 1.6.0 put the whole lib dir of the package here
+    output_path |> Path.join(dep_dir_name) |> File.rm_rf!()
+
+    libs_output_path = output_path |> Path.join(precompiled_libs_path(dep_dir_name))
+
+    dep_path
+    |> Path.join("lib")
+    |> PrecompiledLibs.copy(lib_names, libs_output_path)
+  end
+
+  defp get_precompiled_libs_flags(dep_path, dep_dir_name, lib_names) do
     # TODO: pass the platform via arguments
     # $ORIGIN must be escaped so that it's not treated as an ENV variable
     rpath_root =
@@ -151,11 +163,17 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
         %{os: _other} -> ""
       end
 
+    lib_flags = lib_names |> Enum.map(&"-l#{&1}")
+
     [
       "-L#{Path.join(dep_path, "lib")}",
-      "-Wl,-rpath,#{rpath_root}/#{logical_dep_dir_name}",
+      "-Wl,-rpath,#{rpath_root}/#{precompiled_libs_path(dep_dir_name)}",
       "-Wl,-rpath,/opt/homebrew/lib"
-    ] ++ Enum.map(lib_names, &"-l#{remove_lib_prefix(&1)}")
+    ] ++ lib_flags
+  end
+
+  defp precompiled_libs_path(dep_dir_name) do
+    Path.join("precompiled_libs", dep_dir_name)
   end
 
   defp get_precompiled_cflags(dep_path) do
@@ -265,44 +283,6 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
     Exception.format(:error, exception)
     |> String.trim()
     |> String.replace(~r/^/m, "\t")
-  end
-
-  defp create_relative_symlink_or_copy(target, dir, name) do
-    link = Path.join(dir, name)
-
-    unless File.exists?(link) do
-      File.mkdir_p!(dir)
-      # If the `priv` directory is symlinked by `mix`
-      # we cannot reliably create a relative symlink
-      # that would work in all cases, including releases,
-      # thus we make a copy instead.
-      {dir_physical, realpath_result} = System.shell("realpath #{dir} 2>/dev/null")
-      dir_physical = String.trim(dir_physical)
-
-      if realpath_result == 0 and dir_physical == dir do
-        File.ln_s(path_from_to(dir, target), link)
-      else
-        File.mkdir_p!(link)
-        File.cp_r!(target, link)
-      end
-    end
-
-    :ok
-  end
-
-  defp path_from_to(from, to) do
-    from = Path.expand(from) |> Path.split()
-    to = Path.expand(to) |> Path.split()
-
-    longest_common_prefix =
-      Enum.zip(from, to)
-      |> Enum.take_while(fn {from, to} -> from == to end)
-      |> Enum.count()
-
-    Path.join(
-      Bunch.Enum.repeated("..", Enum.count(from) - longest_common_prefix) ++
-        Enum.drop(to, longest_common_prefix)
-    )
   end
 
   # pkg_config .pc name can differ on different systems/vendors

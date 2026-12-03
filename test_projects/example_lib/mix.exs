@@ -26,7 +26,8 @@ defmodule Example.Lib.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:bundlex, path: @bundlex_path, override: true}
+      {:bundlex, path: @bundlex_path, override: true},
+      {:membrane_precompiled_dependency_provider, "~> 0.2.1"}
     ]
   end
 end

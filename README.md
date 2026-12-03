@@ -31,7 +31,7 @@ defmodule MyApp.Mixfile do
 
   defp deps() do
     [
-      {:bundlex, "~> 1.5"}
+      {:bundlex, "~> 1.6"}
     ]
   end
 end
@@ -50,6 +50,12 @@ end
 ```
 
 Now your project does not contain any C sources, but should compile successfully, and some Bundlex messages should be printed while compilation proceeds.
+
+### Required tools
+
+Bundlex needs a C compiler on the machine that compiles the project, and a C++ compiler for natives written in C++. It also calls `ar` when the project has libs. Natives and libs are described in [Adding natives to project](#adding-natives-to-project). Two features need more tools, which are listed in their sections: [OS dependencies](#os-dependencies) and [documentation of the native code](#documentation-of-the-native-code).
+
+The machine that runs a release of the project needs none of these tools.
 
 ## Usage
 
@@ -133,6 +139,41 @@ Each native can have dependencies - libs that are statically linked to it and ca
 - Each dependency of a native must specify the same or no interface. If there exist multiple versions of dependency with different interfaces, the proper version is selected automatically.
 - A lib that specifies no interface can depend on libs with no interfaces only.
 
+### OS dependencies
+
+A native can also use libraries that do not come from a Mix project, like FFmpeg. They are called OS dependencies and are listed in the `os_deps` option of the native:
+
+```elixir
+my_native: [
+  sources: ["something.c"],
+  interface: :nif,
+  os_deps: [
+    ffmpeg: [
+      {:precompiled, "https://example.com/ffmpeg_linux_x86_64.tar.gz", ["libavcodec", "libavutil"]},
+      {:pkg_config, ["libavcodec", "libavutil"]}
+    ]
+  ]
+]
+```
+
+Each OS dependency has a name (here `ffmpeg`) and one or more providers. A provider is a way of getting the libraries of the dependency:
+- `pkg_config` uses the libraries installed in the system and asks `pkg-config` for the compiler and linker flags.
+- `precompiled` downloads an archive with the libraries already compiled, so they do not have to be installed in the system. The archive is expected to have a single top-level directory with the headers in `include` and the libraries in `lib`. Bundlex copies the libraries that the native needs from the archive to the `priv` directory of the application, which makes them a part of its release.
+
+Bundlex tries the providers in the given order and uses the first one that succeeds. If all of them fail, the compilation fails.
+
+The providers call the following tools on the machine that compiles the project:
+
+| Provider | Tool | Without the tool |
+|---|---|---|
+| `pkg_config` | `pkg-config` and `which` | the provider fails |
+| `precompiled` | `tar`, to extract the archive | the provider fails |
+| `precompiled` | `objdump`, or `otool` when compiling for macOS, to find the libraries that the native needs (since Bundlex 1.6.0) | the provider prints a warning and copies all libraries of the archive, which makes the release bigger |
+
+On Linux `objdump` is a part of `binutils`. On macOS both `objdump` and `otool` come with the Xcode Command Line Tools.
+
+For more details, see the `os_deps` option in [Bundlex.Project.native_config](https://hexdocs.pm/bundlex/Bundlex.Project.html#t:native_config/0).
+
 ### Compilation options
 
 The following command-line arguments can be passed:
@@ -196,9 +237,9 @@ When cross-compiling some warnings may be raised about not being able to load ni
 
 ### Documentation of the native code
 
-Bundlex provides a way to generate documentation of the native code. The documentation is generated using [Doxygen](http://www.doxygen.nl/).
+Bundlex provides a way to generate documentation of the native code. The documentation is generated using [Doxygen](http://www.doxygen.nl/), which has to be installed.
 
-To do so, run `$ mix bundlex.doxygen` command. The documentation is generated for each native separately. The documentation of the native `project_name` will be generated in `doc/bundlex/project_name` directory. Additionally, hex doc page with the link to the Doxygen documentation is generated in the `pages/doxygen/project_name.md` and should be included in the `mix.exs` file: 
+To generate it, run `$ mix bundlex.doxygen` command. The documentation is generated for each native separately. The documentation of the native `project_name` will be generated in `doc/bundlex/project_name` directory. Additionally, hex doc page with the link to the Doxygen documentation is generated in the `pages/doxygen/project_name.md` and should be included in the `mix.exs` file: 
 
 ```elixir
 defp docs do

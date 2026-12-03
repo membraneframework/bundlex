@@ -24,6 +24,26 @@ defmodule Bundlex.IntegrationTest do
         Enum.each(output_files, fn file -> assert File.exists?("#{base_path}/#{file}") end)
       end
 
+      test "Only the required libs of a precompiled package are copied" do
+        ["example", "example_lib"]
+        |> Enum.each(fn app ->
+          copied_libs =
+            "#{@tmp}/example/_build/test/lib/#{app}/priv/bundlex/nif/precompiled_libs/*/lib*"
+            |> Path.wildcard()
+            |> Enum.map(&Path.basename/1)
+
+          assert copied_libs |> Enum.any?(&String.starts_with?(&1, "libavcodec"))
+          assert copied_libs |> Enum.any?(&String.starts_with?(&1, "libswresample"))
+          refute copied_libs |> Enum.any?(&String.starts_with?(&1, "libavformat"))
+        end)
+      end
+
+      test "The apps of a project share a downloaded precompiled package" do
+        assert [package] = Path.wildcard("#{@tmp}/example*/**/bundlex/precompiled/*")
+        assert Path.basename(package) =~ "ffmpeg"
+        assert package |> Path.join("lib") |> File.dir?()
+      end
+
       test "Works after changing project directory" do
         moved_path = move_proj()
         proj_cmd("mix test", project: moved_path, recompile: false)
@@ -34,7 +54,14 @@ defmodule Bundlex.IntegrationTest do
         File.rename!("#{@tmp}/example/_build/test/rel/example", "#{@tmp}/example_release")
         move_proj()
 
+        assert Path.wildcard("#{@tmp}/example_release/**/avcodec.h") == []
+        assert Path.wildcard("#{@tmp}/example_release/**/libavformat*") == []
+
         proj_cmd("bin/example eval \"{7, _v} = Example.Foo.foo(3, 4)\"",
+          project: "#{@tmp}/example_release"
+        )
+
+        proj_cmd("bin/example eval \"ExampleLib.FFmpeg.avcodec_version()\"",
           project: "#{@tmp}/example_release"
         )
       end
