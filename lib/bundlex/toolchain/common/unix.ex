@@ -17,7 +17,8 @@ defmodule Bundlex.Toolchain.Common.Unix do
 
     compiler_flags = resolve_compiler_flags(native.compiler_flags, native.interface, lang)
     output = Toolchain.output_path(native.app, native.name, native.interface)
-    output_obj = output <> "_obj"
+    output_obj = objects_path(native)
+    legacy_output_obj = output <> "_obj"
 
     objects =
       native.sources
@@ -38,8 +39,22 @@ defmodule Bundlex.Toolchain.Common.Unix do
         """
       end)
 
-    ["mkdir -p #{path(output_obj)}"] ++
+    [
+      "rm -rf #{path(legacy_output_obj)}",
+      "mkdir -p #{path(output_obj)} #{path(Path.dirname(output))}"
+    ] ++
       compile_commands ++ link_commands(native, link, output, objects, options)
+  end
+
+  defp objects_path(native) do
+    Path.join([
+      Mix.Project.build_path(),
+      "lib",
+      "#{native.app}",
+      "bundlex_obj",
+      "#{native.interface}",
+      "#{native.name}"
+    ])
   end
 
   defp resolve_compiler_flags(compiler_flags, interface, lang) do
@@ -92,13 +107,21 @@ defmodule Bundlex.Toolchain.Common.Unix do
       |> wrap_deps.()
 
     linker_flags = native.linker_flags |> Enum.join(" ")
+    strip_flags = if strip_natives?(), do: Keyword.fetch!(options, :strip_flags), else: ""
 
     [
       """
       #{link} -o #{path(output <> extension)} \
-      #{deps} #{paths(objects)} #{libs(native)} #{linker_flags}
+      #{deps} #{paths(objects)} #{libs(native)} #{strip_flags} #{linker_flags}
       """
     ]
+  end
+
+  defp strip_natives?() do
+    # Called only from the compile.bundlex task, where Mix is loaded
+    # credo:disable-for-next-line Credo.Check.Warning.MixEnv
+    prod? = Mix.env() == :prod
+    Application.get_env(:bundlex, :strip_natives, prod?)
   end
 
   defp paths(paths, flag \\ "") do
