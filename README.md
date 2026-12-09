@@ -139,6 +139,18 @@ The following command-line arguments can be passed:
 - `--store-scripts` - if set, shell scripts are stored in the project
 root folder for further analysis.
 
+### Stripping natives
+
+By default, Bundlex strips NIFs, CNodes and ports compiled in the `prod` environment of debug info and local symbols, which keeps releases small. Natives compiled in other environments keep them, so that they can be debugged. Mix compiles dependencies in `prod`, so their natives are stripped whatever the environment of your project.
+
+To strip natives in every environment or in none, set the `:strip_natives` option to `true` or `false`:
+
+```elixir
+config :bundlex, :strip_natives, false
+```
+
+Dependencies fetched from Hex or Git are not recompiled when this option changes, so run `mix deps.compile --force` afterwards.
+
 ### Loading NIFs in modules
 
 NIFs compiled with Bundlex can be loaded the same way as any other NIFs (see [`:erlang.load_nif/2`](http://erlang.org/doc/man/erlang.html#load_nif-2)), but Bundlex provides `Bundlex.Loader` module to save you some boilerplate:

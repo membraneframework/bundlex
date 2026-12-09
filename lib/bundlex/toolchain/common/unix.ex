@@ -107,13 +107,21 @@ defmodule Bundlex.Toolchain.Common.Unix do
       |> wrap_deps.()
 
     linker_flags = native.linker_flags |> Enum.join(" ")
+    strip_flags = if strip_natives?(), do: Keyword.fetch!(options, :strip_flags), else: ""
 
     [
       """
       #{link} -o #{path(output <> extension)} \
-      #{deps} #{paths(objects)} #{libs(native)} #{linker_flags}
+      #{deps} #{paths(objects)} #{libs(native)} #{strip_flags} #{linker_flags}
       """
     ]
+  end
+
+  defp strip_natives?() do
+    # Called only from the compile.bundlex task, where Mix is loaded
+    # credo:disable-for-next-line Credo.Check.Warning.MixEnv
+    prod? = Mix.env() == :prod
+    Application.get_env(:bundlex, :strip_natives, prod?)
   end
 
   defp paths(paths, flag \\ "") do
