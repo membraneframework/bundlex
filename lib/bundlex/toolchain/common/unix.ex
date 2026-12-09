@@ -17,7 +17,8 @@ defmodule Bundlex.Toolchain.Common.Unix do
 
     compiler_flags = resolve_compiler_flags(native.compiler_flags, native.interface, lang)
     output = Toolchain.output_path(native.app, native.name, native.interface)
-    output_obj = output <> "_obj"
+    output_obj = objects_path(native)
+    legacy_output_obj = output <> "_obj"
 
     objects =
       native.sources
@@ -38,8 +39,22 @@ defmodule Bundlex.Toolchain.Common.Unix do
         """
       end)
 
-    ["mkdir -p #{path(output_obj)}"] ++
+    [
+      "rm -rf #{path(legacy_output_obj)}",
+      "mkdir -p #{path(output_obj)} #{path(Path.dirname(output))}"
+    ] ++
       compile_commands ++ link_commands(native, link, output, objects, options)
+  end
+
+  defp objects_path(native) do
+    Path.join([
+      Mix.Project.build_path(),
+      "lib",
+      "#{native.app}",
+      "bundlex_obj",
+      "#{native.interface}",
+      "#{native.name}"
+    ])
   end
 
   defp resolve_compiler_flags(compiler_flags, interface, lang) do
