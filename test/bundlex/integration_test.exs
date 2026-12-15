@@ -59,6 +59,13 @@ defmodule Bundlex.IntegrationTest do
         end)
       end
 
+      test "Natives are stripped" do
+        nif = "#{@tmp}/example/_build/test/lib/example/priv/bundlex/nif/example.so"
+        static_function = "export_foo"
+        {symbols, 0} = System.cmd("nm", [nif], stderr_to_stdout: true)
+        refute symbols =~ static_function
+      end
+
       test "Works after changing project directory" do
         moved_path = move_proj()
         proj_cmd("mix test", project: moved_path, recompile: false)
@@ -67,6 +74,7 @@ defmodule Bundlex.IntegrationTest do
       test "Works in releases" do
         proj_cmd("mix release", recompile: false)
         File.rename!("#{@tmp}/example/_build/test/rel/example", "#{@tmp}/example_release")
+        assert Path.wildcard("#{@tmp}/example_release/**/*.o") == []
         move_proj()
 
         assert Path.wildcard("#{@tmp}/example_release/**/avcodec.h") == []
