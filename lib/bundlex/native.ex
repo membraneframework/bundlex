@@ -66,6 +66,7 @@ defmodule Bundlex.Native do
     case get_native_configs(project) do
       [] ->
         Output.info("No natives found")
+        OSDeps.sync_precompiled_libs(project.app, [])
         {:ok, []}
 
       native_configs ->
@@ -78,8 +79,13 @@ defmodule Bundlex.Native do
           "Building natives: #{native_configs |> Enum.map(& &1.name) |> Enum.uniq() |> Enum.join(", ")}"
         )
 
-        native_configs
-        |> Bunch.Enum.try_flat_map(&resolve_native(&1, erlang, project.src_path, platform))
+        with {:ok, resolved_natives} <-
+               native_configs
+               |> Bunch.Enum.try_map(&resolve_native(&1, erlang, project.src_path, platform)) do
+          {commands, precompiled_libs} = resolved_natives |> Enum.unzip()
+          OSDeps.sync_precompiled_libs(project.app, precompiled_libs)
+          {:ok, Enum.concat(commands)}
+        end
     end
   end
 
@@ -111,14 +117,16 @@ defmodule Bundlex.Native do
           native
         end
 
-      native_with_resolved_os_deps = OSDeps.resolve_os_deps(native)
+      {native_with_resolved_os_deps, precompiled_libs} = OSDeps.resolve_os_deps(native)
 
       commands =
         Platform.get_module(platform).toolchain_module().compiler_commands(
           native_with_resolved_os_deps
         )
 
-      {:ok, commands}
+      # A static lib is linked into natives, and each of them gets the libs on its own
+      precompiled_libs = if native.type == :lib, do: %{}, else: precompiled_libs
+      {:ok, {commands, precompiled_libs}}
     end
   end
 

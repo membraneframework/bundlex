@@ -60,6 +60,16 @@ defmodule Bundlex.Support.PrecompiledPackage do
     :ok
   end
 
+  @spec build_downloaded(Path.t(), String.t(), String.t(), keyword([atom]),
+          own_names: :short | :full
+        ) :: Path.t()
+  def build_downloaded(packages_dir, url, fingerprint, libs, opts \\ [own_names: :short]) do
+    package_dir = Path.join(packages_dir, Zarex.sanitize(url))
+    package_dir |> Path.join("lib") |> build_libs(libs, opts)
+    package_dir |> Path.join(".fingerprint") |> File.write!(fingerprint)
+    package_dir
+  end
+
   @spec entries(Path.t()) :: %{String.t() => :file | {:link, String.t()}}
   def entries(dir) do
     dir
