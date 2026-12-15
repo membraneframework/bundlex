@@ -4,6 +4,8 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
   alias Bundlex.Output
   alias Bundlex.Toolchain.Common.Unix.PrecompiledLibs
 
+  @fingerprint_file ".fingerprint"
+
   @spec resolve_os_deps(Bundlex.Native.t()) :: Bundlex.Native.t()
   def resolve_os_deps(native) do
     {cflags_list, libs_list} =
@@ -131,23 +133,22 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
     else
       lib_names = lib_names |> Bunch.listify() |> Enum.map(&remove_lib_prefix/1)
 
-      with {:ok, dep_dir_name, dep_path} <- maybe_download_precompiled_package(name, url),
-           :ok <- copy_precompiled_libs_to_priv(dep_path, dep_dir_name, lib_names, native) do
-        {:ok, get_precompiled_cflags(dep_path),
-         get_precompiled_libs_flags(dep_path, dep_dir_name, lib_names)}
+      with {:ok, package} <- maybe_download_precompiled_package(name, url),
+           :ok <- copy_precompiled_libs_to_priv(package, lib_names, native) do
+        {:ok, get_precompiled_cflags(package), get_precompiled_libs_flags(package, lib_names)}
       end
     end
   end
 
-  defp copy_precompiled_libs_to_priv(dep_path, dep_dir_name, lib_names, native) do
+  defp copy_precompiled_libs_to_priv(package, lib_names, native) do
     output_path = Bundlex.Toolchain.output_path(native.app, native.interface)
 
     # Bundlex versions before 1.6.0 put the whole lib dir of the package here
-    output_path |> Path.join(dep_dir_name) |> File.rm_rf!()
+    output_path |> Path.join(package.dir_name) |> File.rm_rf!()
 
-    libs_output_path = output_path |> Path.join(precompiled_libs_path(dep_dir_name))
+    libs_output_path = output_path |> Path.join(precompiled_libs_path(package))
 
-    dep_path
+    package.path
     |> Path.join("lib")
     |> PrecompiledLibs.copy(lib_names, libs_output_path)
     |> case do
@@ -156,7 +157,7 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
     end
   end
 
-  defp get_precompiled_libs_flags(dep_path, dep_dir_name, lib_names) do
+  defp get_precompiled_libs_flags(package, lib_names) do
     # TODO: pass the platform via arguments
     # $ORIGIN must be escaped so that it's not treated as an ENV variable
     rpath_root =
@@ -169,18 +170,18 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
     lib_flags = lib_names |> Enum.map(&"-l#{&1}")
 
     [
-      "-L#{Path.join(dep_path, "lib")}",
-      "-Wl,-rpath,#{rpath_root}/#{precompiled_libs_path(dep_dir_name)}",
+      "-L#{Path.join(package.path, "lib")}",
+      "-Wl,-rpath,#{rpath_root}/#{precompiled_libs_path(package)}",
       "-Wl,-rpath,/opt/homebrew/lib"
     ] ++ lib_flags
   end
 
-  defp precompiled_libs_path(dep_dir_name) do
-    Path.join("precompiled_libs", dep_dir_name)
+  defp precompiled_libs_path(package) do
+    Path.join("precompiled_libs", package.fingerprint)
   end
 
-  defp get_precompiled_cflags(dep_path) do
-    ["-I#{Path.join(dep_path, "include")}"]
+  defp get_precompiled_cflags(package) do
+    ["-I#{Path.join(package.path, "include")}"]
   end
 
   defp get_flags_from_pkg_config(pkg_configs, flags_type) do
@@ -237,33 +238,47 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
     File.mkdir_p!(precompiled_path)
     package_dir_name = Zarex.sanitize(url)
     package_path = Path.join(precompiled_path, package_dir_name)
+    fingerprint_path = Path.join(package_path, @fingerprint_file)
 
-    if File.exists?(package_path) do
-      {:ok, package_dir_name, package_path}
-    else
-      File.mkdir!(package_path)
+    fingerprint_path
+    |> File.read()
+    |> case do
+      {:ok, fingerprint} when fingerprint != "" ->
+        {:ok, %{dir_name: package_dir_name, path: package_path, fingerprint: fingerprint}}
 
-      try do
-        temporary_destination = Path.join(precompiled_path, "temporary")
-        download(url, temporary_destination)
-        Output.info("Successfully downloaded precompiled #{name} build from #{url}")
+      _no_fingerprint ->
+        # The package has not been downloaded yet, its download was interrupted, or it was
+        # downloaded by Bundlex before 1.6.0, which did not write fingerprints
+        File.rm_rf!(package_path)
+        File.mkdir!(package_path)
 
-        {_output, 0} =
-          System.shell("tar -xf #{temporary_destination} -C #{package_path} --strip-components 1")
+        try do
+          temporary_destination = Path.join(precompiled_path, "temporary")
+          download(url, temporary_destination)
+          Output.info("Successfully downloaded precompiled #{name} build from #{url}")
 
-        File.rm!(temporary_destination)
-        {:ok, package_dir_name, package_path}
-      rescue
-        e ->
-          File.rm_rf!(package_path)
+          {_output, 0} =
+            System.shell(
+              "tar -xf #{temporary_destination} -C #{package_path} --strip-components 1"
+            )
 
-          error = """
-          couldn't download and extract the precompiled dependency #{inspect(name)} due to:
-          #{format_exception(e)}
-          """
+          fingerprint =
+            temporary_destination |> File.read!() |> :erlang.md5() |> Base.encode16(case: :lower)
 
-          {:error, error}
-      end
+          File.rm!(temporary_destination)
+          File.write!(fingerprint_path, fingerprint)
+          {:ok, %{dir_name: package_dir_name, path: package_path, fingerprint: fingerprint}}
+        rescue
+          e ->
+            File.rm_rf!(package_path)
+
+            error = """
+            couldn't download and extract the precompiled dependency #{inspect(name)} due to:
+            #{format_exception(e)}
+            """
+
+            {:error, error}
+        end
     end
   end
 

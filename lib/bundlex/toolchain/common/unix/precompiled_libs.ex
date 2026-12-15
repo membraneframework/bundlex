@@ -27,12 +27,9 @@ defmodule Bundlex.Toolchain.Common.Unix.PrecompiledLibs do
   defp store({name, {stored_name, path}}, output_dir) do
     stored_path = Path.join(output_dir, stored_name)
 
-    lib_stat = File.stat!(path)
-
-    if not copy_of?(stored_path, lib_stat) do
+    if not File.exists?(stored_path) do
       partial_path = stored_path <> ".partial"
       File.cp!(path, partial_path)
-      File.touch!(partial_path, lib_stat.mtime)
       File.rename!(partial_path, stored_path)
     end
 
@@ -41,10 +38,5 @@ defmodule Bundlex.Toolchain.Common.Unix.PrecompiledLibs do
       File.rm_rf!(link)
       File.ln_s!(stored_name, link)
     end
-  end
-
-  # A copy gets the modification time of the lib it is made from
-  defp copy_of?(stored_path, %File.Stat{size: size, mtime: mtime}) do
-    match?({:ok, %File.Stat{size: ^size, mtime: ^mtime}}, File.stat(stored_path))
   end
 end

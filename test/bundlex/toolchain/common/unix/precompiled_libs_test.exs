@@ -7,13 +7,9 @@ defmodule Bundlex.Toolchain.Common.Unix.PrecompiledLibsTest do
 
   @moduletag :tmp_dir
 
-  @build_time {{2020, 1, 1}, {0, 0, 0}}
-  @another_build_time {{2021, 1, 1}, {0, 0, 0}}
-
   setup %{tmp_dir: tmp_dir} do
     %{
       lib_dir: Path.join(tmp_dir, "package/lib"),
-      another_lib_dir: Path.join(tmp_dir, "another_package/lib"),
       output_dir: Path.join(tmp_dir, "priv/libs")
     }
   end
@@ -92,9 +88,8 @@ defmodule Bundlex.Toolchain.Common.Unix.PrecompiledLibsTest do
     assert entries(ctx.output_dir) == %{short_name(:foo) => :file}
   end
 
-  test "does not copy a lib again when the package has not changed", ctx do
+  test "does not copy a lib that is already there", ctx do
     build_libs(ctx.lib_dir, [foo: []], own_names: :short)
-    ctx.lib_dir |> Path.join(full_name(:foo)) |> File.touch!(@build_time)
     stored_lib = Path.join(ctx.output_dir, short_name(:foo))
 
     assert :ok = PrecompiledLibs.copy(ctx.lib_dir, ["foo"], ctx.output_dir)
@@ -102,33 +97,6 @@ defmodule Bundlex.Toolchain.Common.Unix.PrecompiledLibsTest do
     assert :ok = PrecompiledLibs.copy(ctx.lib_dir, ["foo"], ctx.output_dir)
 
     assert File.stat!(stored_lib).inode == first_copy.inode
-  end
-
-  test "copies a lib again when its modification time has changed", ctx do
-    build_libs(ctx.lib_dir, [foo: []], own_names: :short)
-    ctx.lib_dir |> Path.join(full_name(:foo)) |> File.touch!(@build_time)
-    stored_lib = Path.join(ctx.output_dir, short_name(:foo))
-
-    assert :ok = PrecompiledLibs.copy(ctx.lib_dir, ["foo"], ctx.output_dir)
-    first_copy = File.stat!(stored_lib)
-    ctx.lib_dir |> Path.join(full_name(:foo)) |> File.touch!(@another_build_time)
-    assert :ok = PrecompiledLibs.copy(ctx.lib_dir, ["foo"], ctx.output_dir)
-
-    assert File.stat!(stored_lib).inode != first_copy.inode
-  end
-
-  test "replaces a lib with a build of another size and the same modification time", ctx do
-    build_libs(ctx.lib_dir, [foo: []], own_names: :short)
-    build_libs(ctx.another_lib_dir, [foo: [:bar], bar: []], own_names: :short)
-    ctx.lib_dir |> Path.join(full_name(:foo)) |> File.touch!(@build_time)
-    ctx.another_lib_dir |> Path.join(full_name(:foo)) |> File.touch!(@build_time)
-
-    assert :ok = PrecompiledLibs.copy(ctx.lib_dir, ["foo"], ctx.output_dir)
-    assert :ok = PrecompiledLibs.copy(ctx.another_lib_dir, ["foo"], ctx.output_dir)
-
-    another_build = ctx.another_lib_dir |> Path.join(full_name(:foo)) |> File.read!()
-    stored_lib = ctx.output_dir |> Path.join(short_name(:foo)) |> File.read!()
-    assert stored_lib == another_build
   end
 
   test "replaces what an interrupted copy left behind", ctx do
