@@ -158,19 +158,13 @@ my_native: [
 
 Each OS dependency has a name (here `ffmpeg`) and one or more providers. A provider is a way of getting the libraries of the dependency:
 - `pkg_config` uses the libraries installed in the system and asks `pkg-config` for the compiler and linker flags.
-- `precompiled` downloads an archive with the libraries already compiled, so they do not have to be installed in the system. The archive is expected to have a single top-level directory with the headers in `include` and the libraries in `lib`. Bundlex copies the libraries that the native needs from the archive to the `priv` directory of the application, which makes them a part of its release.
+- `precompiled` downloads an archive with the libraries already compiled, so they do not have to be installed in the system. The archive is expected to have a single top-level directory with the headers in `include` and the libraries in `lib`. Bundlex copies the libraries listed in the provider, and other libraries from the archive that they need, to the `priv` directory of the application, so they end up in its release.
 
 Bundlex tries the providers in the given order and uses the first one that succeeds. If all of them fail, the compilation fails.
 
-The providers call the following tools on the machine that compiles the project:
-
-| Provider | Tool | Without the tool |
-|---|---|---|
-| `pkg_config` | `pkg-config` and `which` | the provider fails |
-| `precompiled` | `tar`, to extract the archive | the provider fails |
-| `precompiled` | `objdump`, or `otool` when compiling for macOS, to find the libraries that the native needs (since Bundlex 1.6.0) | the provider prints a warning and copies all libraries of the archive, which makes the release bigger |
-
-On Linux `objdump` is a part of `binutils`. On macOS both `objdump` and `otool` come with the Xcode Command Line Tools.
+The providers call the following tools on the machine that compiles the project, and fail without them:
+- `pkg_config` calls `pkg-config` and `which`.
+- `precompiled` calls `tar` to extract the archive.
 
 For more details, see the `os_deps` option in [Bundlex.Project.native_config](https://hexdocs.pm/bundlex/Bundlex.Project.html#t:native_config/0).
 

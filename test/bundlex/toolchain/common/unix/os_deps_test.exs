@@ -87,6 +87,22 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDepsTest do
     assert entries(lib_dir) == package_libs
   end
 
+  test "tries the next provider when a lib of a package cannot be read", ctx do
+    broken_url = "https://example.com/broken_package.tar.gz"
+    broken_lib_dir = Path.join([ctx.packages_dir, Zarex.sanitize(broken_url), "lib"])
+    File.mkdir_p!(broken_lib_dir)
+    broken_lib_dir |> Path.join(link_name(:foo)) |> File.write!("not a shared lib")
+
+    lib_dir = Path.join([ctx.packages_dir, @package, "lib"])
+    build_libs(lib_dir, [foo: []], own_names: :short)
+
+    native =
+      native(foo: [{:precompiled, broken_url}, {:precompiled, @url}]) |> OSDeps.resolve_os_deps()
+
+    assert "-L#{lib_dir}" in native.linker_flags
+    refute "-L#{broken_lib_dir}" in native.linker_flags
+  end
+
   defp native(os_deps) do
     %Bundlex.Native{name: :native, type: :native, app: @app, interface: :nif, os_deps: os_deps}
   end

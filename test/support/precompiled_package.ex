@@ -1,9 +1,5 @@
 defmodule Bundlex.Support.PrecompiledPackage do
   @moduledoc false
-  # Builds the `lib` dir of a precompiled package out of small shared libs.
-  #
-  # Each lib is laid out the way packages ship it: a file named with the full version
-  # and symlinks to it under a short name and under the name the linker looks for.
 
   import ExUnit.Assertions
 
@@ -18,21 +14,23 @@ defmodule Bundlex.Support.PrecompiledPackage do
   @spec link_name(atom) :: String.t()
   def link_name(lib), do: if(@macos?, do: "lib#{lib}.dylib", else: "lib#{lib}.so")
 
-  # `libs` maps each lib to the libs it depends on. A lib records its dependencies under
-  # their short names and itself under its short or its full name.
-  @spec build_libs(Path.t(), keyword([atom]), own_names: :short | :full) :: :ok
-  def build_libs(lib_dir, libs, own_names: own_names) do
+  @spec build_libs(Path.t(), keyword([atom]),
+          own_names: :short | :full,
+          compiler_flags: [String.t()]
+        ) :: :ok
+  def build_libs(lib_dir, libs, opts) do
+    own_names = Keyword.fetch!(opts, :own_names)
+    compiler_flags = Keyword.get(opts, :compiler_flags, [])
     stubs_dir = lib_dir |> Path.dirname() |> Path.join("stubs")
     File.mkdir_p!(stubs_dir)
     File.mkdir_p!(lib_dir)
 
-    # The libs are linked against stubs that have no dependencies and record their short
-    # names. This makes the libs record these names and lets them depend on each other.
+    # Linking against stubs lets the libs depend on each other
     libs
     |> Enum.each(fn {lib, _deps} ->
       source = Path.join(stubs_dir, "#{lib}_stub.c")
       File.write!(source, "void #{lib}(void) {}\n")
-      compile!(source, Path.join(stubs_dir, link_name(lib)), short_name(lib), [])
+      compile!(source, Path.join(stubs_dir, link_name(lib)), short_name(lib), compiler_flags)
     end)
 
     libs
@@ -43,11 +41,23 @@ defmodule Bundlex.Support.PrecompiledPackage do
       File.write!(source, "void #{lib}(void) {}\n" <> calls)
 
       dep_flags = deps |> Enum.map(&"-l#{&1}")
-      link_flags = ["-L#{stubs_dir}" | dep_flags]
-      compile!(source, Path.join(lib_dir, full_name(lib)), own_name, link_flags)
+      flags = compiler_flags ++ ["-L#{stubs_dir}" | dep_flags]
+      compile!(source, Path.join(lib_dir, full_name(lib)), own_name, flags)
       lib |> full_name() |> File.ln_s!(Path.join(lib_dir, short_name(lib)))
       lib |> full_name() |> File.ln_s!(Path.join(lib_dir, link_name(lib)))
     end)
+  end
+
+  @spec compile_lib!(Path.t(), Path.t(), [String.t()]) :: :ok
+  def compile_lib!(source, output, flags) do
+    type_flags = if @macos?, do: ["-dynamiclib"], else: ["-shared", "-fPIC"]
+    cc!(type_flags ++ ["-o", output, source] ++ flags)
+  end
+
+  @spec cc!([String.t()]) :: :ok
+  def cc!(args) do
+    assert {_output, 0} = System.cmd("cc", args, stderr_to_stdout: true)
+    :ok
   end
 
   @spec entries(Path.t()) :: %{String.t() => :file | {:link, String.t()}}
@@ -67,15 +77,12 @@ defmodule Bundlex.Support.PrecompiledPackage do
 
   defp call(dep), do: "void #{dep}(void); void call_#{dep}(void) { #{dep}(); }\n"
 
-  defp compile!(source, output, own_name, link_flags) do
-    flags =
-      if @macos? do
-        ["-dynamiclib", "-install_name", "@rpath/#{own_name}"]
-      else
-        ["-shared", "-fPIC", "-Wl,-soname,#{own_name}"]
-      end
+  defp compile!(source, output, own_name, flags) do
+    own_name_flags =
+      if @macos?,
+        do: ["-install_name", "@rpath/#{own_name}"],
+        else: ["-Wl,-soname,#{own_name}"]
 
-    args = flags ++ ["-o", output, source] ++ link_flags
-    assert {_output, 0} = System.cmd("cc", args, stderr_to_stdout: true)
+    compile_lib!(source, output, own_name_flags ++ flags)
   end
 end

@@ -131,9 +131,8 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
     else
       lib_names = lib_names |> Bunch.listify() |> Enum.map(&remove_lib_prefix/1)
 
-      with {:ok, dep_dir_name, dep_path} <- maybe_download_precompiled_package(name, url) do
-        copy_precompiled_libs_to_priv(dep_path, dep_dir_name, lib_names, native)
-
+      with {:ok, dep_dir_name, dep_path} <- maybe_download_precompiled_package(name, url),
+           :ok <- copy_precompiled_libs_to_priv(dep_path, dep_dir_name, lib_names, native) do
         {:ok, get_precompiled_cflags(dep_path),
          get_precompiled_libs_flags(dep_path, dep_dir_name, lib_names)}
       end
@@ -151,6 +150,10 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
     dep_path
     |> Path.join("lib")
     |> PrecompiledLibs.copy(lib_names, libs_output_path)
+    |> case do
+      :ok -> :ok
+      {:error, reason} -> {:error, "couldn't read the libs of the precompiled package: #{reason}"}
+    end
   end
 
   defp get_precompiled_libs_flags(dep_path, dep_dir_name, lib_names) do

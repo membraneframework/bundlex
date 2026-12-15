@@ -5,6 +5,9 @@ defmodule Bundlex.IntegrationTest do
     defmodule module do
       use ExUnit.Case
 
+      alias Bundlex.Helper.SharedLibHelper
+      alias Bundlex.Support.SystemLibReader
+
       @tmp "tmp"
 
       setup_all do
@@ -42,6 +45,18 @@ defmodule Bundlex.IntegrationTest do
         assert [package] = Path.wildcard("#{@tmp}/example*/**/bundlex/precompiled/*")
         assert Path.basename(package) =~ "ffmpeg"
         assert package |> Path.join("lib") |> File.dir?()
+      end
+
+      test "The names in the libs of a precompiled package are read properly" do
+        libs =
+          Path.wildcard("#{@tmp}/example/_build/bundlex/precompiled/*/lib/lib*.{so,so.*,dylib}")
+
+        assert length(libs) > 5
+
+        libs
+        |> Enum.each(fn lib ->
+          assert SystemLibReader.read_names(lib) == SharedLibHelper.read_names(lib)
+        end)
       end
 
       test "Works after changing project directory" do

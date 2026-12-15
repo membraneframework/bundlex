@@ -2,7 +2,6 @@ defmodule Bundlex.Toolchain.Common.Unix.PrecompiledLibsTest do
   use ExUnit.Case, async: false
 
   import Bundlex.Support.PrecompiledPackage
-  import ExUnit.CaptureIO
 
   alias Bundlex.Toolchain.Common.Unix.PrecompiledLibs
 
@@ -146,52 +145,14 @@ defmodule Bundlex.Toolchain.Common.Unix.PrecompiledLibsTest do
     assert stored_lib == lib
   end
 
-  describe "when the tool that reads the libs is missing" do
-    test "copies all libs of the package and warns", ctx do
-      build_libs(ctx.lib_dir, [foo: [], unused: []], own_names: :short)
-      hide_tools(ctx.tmp_dir)
+  test "copies nothing when a lib of the package cannot be read", ctx do
+    build_libs(ctx.lib_dir, [foo: [:bar], bar: []], own_names: :short)
+    ctx.lib_dir |> Path.join(short_name(:bar)) |> File.rm!()
+    ctx.lib_dir |> Path.join(short_name(:bar)) |> File.write!("not a shared lib")
 
-      warning =
-        capture_io(:stderr, fn ->
-          assert :ok = PrecompiledLibs.copy(ctx.lib_dir, ["foo"], ctx.output_dir)
-        end)
+    assert {:error, reason} = PrecompiledLibs.copy(ctx.lib_dir, ["foo"], ctx.output_dir)
 
-      assert warning =~ "is not installed"
-      assert entries(ctx.output_dir) == entries(ctx.lib_dir)
-    end
-
-    test "replaces the libs copied before with the ones of another build", ctx do
-      build_libs(ctx.lib_dir, [foo: []], own_names: :short)
-      build_libs(ctx.another_lib_dir, [foo: [:bar], bar: []], own_names: :short)
-      hide_tools(ctx.tmp_dir)
-
-      capture_io(:stderr, fn ->
-        assert :ok = PrecompiledLibs.copy(ctx.lib_dir, ["foo"], ctx.output_dir)
-        assert :ok = PrecompiledLibs.copy(ctx.another_lib_dir, ["foo"], ctx.output_dir)
-      end)
-
-      another_build = ctx.another_lib_dir |> Path.join(full_name(:foo)) |> File.read!()
-      stored_lib = ctx.output_dir |> Path.join(full_name(:foo)) |> File.read!()
-      assert stored_lib == another_build
-    end
-  end
-
-  test "copies all libs of the package and warns when a lib is not a shared lib", ctx do
-    build_libs(ctx.lib_dir, [bar: []], own_names: :short)
-    ctx.lib_dir |> Path.join(link_name(:foo)) |> File.write!("not a shared lib")
-
-    warning =
-      capture_io(:stderr, fn ->
-        assert :ok = PrecompiledLibs.copy(ctx.lib_dir, ["foo"], ctx.output_dir)
-      end)
-
-    assert warning =~ "Copying all of them"
-    assert entries(ctx.output_dir) == entries(ctx.lib_dir)
-  end
-
-  defp hide_tools(dir_without_tools) do
-    path = System.get_env("PATH")
-    on_exit(fn -> System.put_env("PATH", path) end)
-    System.put_env("PATH", dir_without_tools)
+    assert reason =~ short_name(:bar)
+    refute File.exists?(ctx.output_dir)
   end
 end
