@@ -63,29 +63,24 @@ defmodule Bundlex.Native do
               | {:no_bundlex_project_in_file, path :: binary()}
               | :unknown_application}}
   def resolve_natives(project, platform) do
-    case get_native_configs(project) do
-      [] ->
-        Output.info("No natives found")
-        OSDeps.sync_precompiled_libs(project.app, [])
-        {:ok, []}
+    native_configs = get_native_configs(project)
 
-      native_configs ->
-        erlang = %{
-          includes: ErlangHelper.get_includes(platform),
-          lib_dirs: ErlangHelper.get_lib_dirs(platform)
-        }
+    case native_configs |> Enum.map(& &1.name) |> Enum.uniq() do
+      [] -> Output.info("No natives found")
+      names -> Output.info("Building natives: #{Enum.join(names, ", ")}")
+    end
 
-        Output.info(
-          "Building natives: #{native_configs |> Enum.map(& &1.name) |> Enum.uniq() |> Enum.join(", ")}"
-        )
+    erlang = %{
+      includes: ErlangHelper.get_includes(platform),
+      lib_dirs: ErlangHelper.get_lib_dirs(platform)
+    }
 
-        with {:ok, resolved_natives} <-
-               native_configs
-               |> Bunch.Enum.try_map(&resolve_native(&1, erlang, project.src_path, platform)) do
-          {commands, precompiled_libs} = resolved_natives |> Enum.unzip()
-          OSDeps.sync_precompiled_libs(project.app, precompiled_libs)
-          {:ok, Enum.concat(commands)}
-        end
+    with {:ok, resolved_natives} <-
+           native_configs
+           |> Bunch.Enum.try_map(&resolve_native(&1, erlang, project.src_path, platform)) do
+      {commands, precompiled_libs} = resolved_natives |> Enum.unzip()
+      OSDeps.sync_precompiled_libs(project.app, precompiled_libs)
+      {:ok, Enum.concat(commands)}
     end
   end
 
