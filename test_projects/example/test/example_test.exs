@@ -6,6 +6,10 @@ defmodule ExampleTest do
     assert is_integer(v)
   end
 
+  test "native of a dependency that uses a precompiled OS dependency" do
+    assert ExampleLib.FFmpeg.avcodec_version() |> is_integer()
+  end
+
   # test "native with interface CNode" do
   #   test_cnode(:example)
   # end

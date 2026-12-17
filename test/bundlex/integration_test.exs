@@ -5,6 +5,9 @@ defmodule Bundlex.IntegrationTest do
     defmodule module do
       use ExUnit.Case
 
+      alias Bundlex.Helper.SharedLibHelper
+      alias Bundlex.Support.SystemLibReader
+
       @tmp "tmp"
 
       setup_all do
@@ -22,6 +25,38 @@ defmodule Bundlex.IntegrationTest do
         output_files = ["nif/example.so", "cnode/example", "port/example"]
 
         Enum.each(output_files, fn file -> assert File.exists?("#{base_path}/#{file}") end)
+      end
+
+      test "Only the required libs of a precompiled package are copied" do
+        ["example", "example_lib"]
+        |> Enum.each(fn app ->
+          copied_libs =
+            "#{@tmp}/example/_build/test/lib/#{app}/priv/bundlex/nif/precompiled_libs/*/lib*"
+            |> Path.wildcard()
+            |> Enum.map(&Path.basename/1)
+
+          assert copied_libs |> Enum.any?(&String.starts_with?(&1, "libavcodec"))
+          assert copied_libs |> Enum.any?(&String.starts_with?(&1, "libswresample"))
+          refute copied_libs |> Enum.any?(&String.starts_with?(&1, "libavformat"))
+        end)
+      end
+
+      test "The apps of a project share a downloaded precompiled package" do
+        assert [package] = Path.wildcard("#{@tmp}/example*/**/bundlex/precompiled/*")
+        assert Path.basename(package) =~ "ffmpeg"
+        assert package |> Path.join("lib") |> File.dir?()
+      end
+
+      test "The names in the libs of a precompiled package are read properly" do
+        libs =
+          Path.wildcard("#{@tmp}/example/_build/bundlex/precompiled/*/lib/lib*.{so,so.*,dylib}")
+
+        assert length(libs) > 5
+
+        libs
+        |> Enum.each(fn lib ->
+          assert SystemLibReader.read_names(lib) == SharedLibHelper.read_names(lib)
+        end)
       end
 
       test "Natives are stripped" do
@@ -42,7 +77,14 @@ defmodule Bundlex.IntegrationTest do
         assert Path.wildcard("#{@tmp}/example_release/**/*.o") == []
         move_proj()
 
+        assert Path.wildcard("#{@tmp}/example_release/**/avcodec.h") == []
+        assert Path.wildcard("#{@tmp}/example_release/**/libavformat*") == []
+
         proj_cmd("bin/example eval \"{7, _v} = Example.Foo.foo(3, 4)\"",
+          project: "#{@tmp}/example_release"
+        )
+
+        proj_cmd("bin/example eval \"ExampleLib.FFmpeg.avcodec_version()\"",
           project: "#{@tmp}/example_release"
         )
       end
