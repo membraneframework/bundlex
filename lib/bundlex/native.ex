@@ -119,8 +119,9 @@ defmodule Bundlex.Native do
           native_with_resolved_os_deps
         )
 
-      # A static lib is linked into natives, and each of them gets the libs on its own
-      precompiled_libs = if native.type == :lib, do: %{}, else: precompiled_libs
+      # Precompiled libs are loaded at runtime together with a native. A Bundlex lib is not loaded
+      # on its own, it is linked into natives, which have its `os_deps` merged into their own.
+      precompiled_libs = if native.type == :native, do: precompiled_libs, else: %{}
       {:ok, {commands, precompiled_libs}}
     end
   end

@@ -71,11 +71,12 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
     end)
   end
 
-  # Copying can be interrupted halfway, renaming cannot
   defp store_precompiled_lib({name, {stored_name, path}}, output_dir) do
     stored_path = Path.join(output_dir, stored_name)
 
     if not File.exists?(stored_path) do
+      # If the compilation is stopped while a lib is being copied, the incomplete file must not
+      # have the final name, because the next compilation would take it for the whole lib
       partial_path = stored_path <> ".partial"
       File.cp!(path, partial_path)
       File.rename!(partial_path, stored_path)
@@ -88,7 +89,8 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
     end
   end
 
-  # Bundlex versions before 1.6.0 put the lib dirs of packages here, named after their URLs
+  # Bundlex versions before 1.6.0 put the whole lib dir of each package directly in
+  # `priv/bundlex/<interface>`, under a name made from the URL of the package
   defp remove_old_package_dirs(output_path) do
     output_path
     |> File.ls()
