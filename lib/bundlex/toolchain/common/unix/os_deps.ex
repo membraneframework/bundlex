@@ -344,7 +344,8 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps do
         {:ok, %{path: package_path, fingerprint: fingerprint}}
 
       _no_fingerprint ->
-        # The fingerprint is written last, so without it the package is not complete
+        # The package has not been downloaded yet, its download was interrupted, or it was
+        # downloaded by Bundlex before 1.6.0, which did not write fingerprints
         File.rm_rf!(package_path)
         File.mkdir!(package_path)
 
