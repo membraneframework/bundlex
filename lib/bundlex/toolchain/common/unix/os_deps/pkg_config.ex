@@ -9,13 +9,13 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.PkgConfig do
   def resolve(pkg_configs) do
     pkg_configs = Bunch.listify(pkg_configs)
 
-    with {:ok, cflags} <- get_flags_from_pkg_config(pkg_configs, :cflags),
-         {:ok, libs} <- get_flags_from_pkg_config(pkg_configs, :libs) do
+    with {:ok, cflags} <- get_flags(pkg_configs, :cflags),
+         {:ok, libs} <- get_flags(pkg_configs, :libs) do
       {:ok, cflags, libs}
     end
   end
 
-  defp get_flags_from_pkg_config(pkg_configs, flags_type) do
+  defp get_flags(pkg_configs, flags_type) do
     try do
       flags_type = "--#{flags_type}"
       System.put_env("PATH", System.get_env("PATH", "") <> ":/usr/local/bin:/opt/homebrew/bin")

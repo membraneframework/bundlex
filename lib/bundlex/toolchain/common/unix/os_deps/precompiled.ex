@@ -7,7 +7,7 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.Precompiled do
   @type libs :: %{(output_dir :: Path.t()) => SharedLibHelper.libs()}
 
   @fingerprint_file ".fingerprint"
-  @precompiled_libs_dir "precompiled_libs"
+  @libs_dir "precompiled_libs"
   @interfaces [nil, :nif, :cnode, :port]
 
   @spec resolve(
@@ -19,13 +19,13 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.Precompiled do
           {:ok, compiler_flags :: [String.t()], linker_flags :: [String.t()], libs}
           | {:skip | :error, reason :: String.t()}
   def resolve(name, url, lib_names, native) do
-    is_precompiled_disabled =
+    is_disabled =
       case Application.get_env(:bundlex, :disable_precompiled_os_deps, false) do
         bool when is_boolean(bool) -> bool
         [apps: apps] when is_list(apps) -> native.app in apps
       end
 
-    if is_precompiled_disabled do
+    if is_disabled do
       {:skip,
        """
        is disabled in the application configuration, check the config.exs file.
@@ -33,14 +33,14 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.Precompiled do
     else
       lib_names = lib_names |> Bunch.listify() |> Enum.map(&remove_lib_prefix/1)
 
-      with {:ok, package} <- maybe_download_precompiled_package(name, url),
-           {:ok, libs} <- find_precompiled_libs(package, lib_names) do
+      with {:ok, package} <- maybe_download_package(name, url),
+           {:ok, libs} <- find_libs(package, lib_names) do
         libs_output_path =
           native.app
           |> Toolchain.output_path(native.interface)
-          |> Path.join(precompiled_libs_path(package))
+          |> Path.join(libs_path(package))
 
-        {:ok, get_precompiled_cflags(package), get_precompiled_libs_flags(package, lib_names),
+        {:ok, get_cflags(package), get_libs_flags(package, lib_names),
          %{libs_output_path => libs}}
       end
     end
@@ -56,7 +56,7 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.Precompiled do
     output_paths |> Enum.each(&remove_old_package_dirs/1)
 
     output_paths
-    |> Enum.map(&Path.join(&1, @precompiled_libs_dir))
+    |> Enum.map(&Path.join(&1, @libs_dir))
     |> Enum.each(fn dir ->
       output_dirs
       |> Enum.filter(&(Path.dirname(&1) == dir))
@@ -70,7 +70,7 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.Precompiled do
     precompiled_libs
     |> Enum.each(fn {output_dir, libs} ->
       File.mkdir_p!(output_dir)
-      libs |> Enum.each(&store_precompiled_lib(&1, output_dir))
+      libs |> Enum.each(&store_lib(&1, output_dir))
       stored_names = libs |> Enum.map(fn {_name, {stored_name, _path}} -> stored_name end)
       remove_other_entries(output_dir, Map.keys(libs) ++ stored_names)
     end)
@@ -86,7 +86,7 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.Precompiled do
     end)
   end
 
-  defp store_precompiled_lib({name, {stored_name, path}}, output_dir) do
+  defp store_lib({name, {stored_name, path}}, output_dir) do
     stored_path = Path.join(output_dir, stored_name)
 
     if not File.exists?(stored_path) do
@@ -131,7 +131,7 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.Precompiled do
     end
   end
 
-  defp find_precompiled_libs(package, lib_names) do
+  defp find_libs(package, lib_names) do
     lib_dir = Path.join(package.path, "lib")
 
     extension =
@@ -150,7 +150,7 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.Precompiled do
     end
   end
 
-  defp get_precompiled_libs_flags(package, lib_names) do
+  defp get_libs_flags(package, lib_names) do
     # TODO: pass the platform via arguments
     # $ORIGIN must be escaped so that it's not treated as an ENV variable
     rpath_root =
@@ -164,30 +164,30 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.Precompiled do
 
     [
       "-L#{Path.join(package.path, "lib")}",
-      "-Wl,-rpath,#{rpath_root}/#{precompiled_libs_path(package)}",
+      "-Wl,-rpath,#{rpath_root}/#{libs_path(package)}",
       "-Wl,-rpath,/opt/homebrew/lib"
     ] ++ lib_flags
   end
 
-  defp precompiled_libs_path(package) do
-    Path.join(@precompiled_libs_dir, package.fingerprint)
+  defp libs_path(package) do
+    Path.join(@libs_dir, package.fingerprint)
   end
 
-  defp get_precompiled_cflags(package) do
+  defp get_cflags(package) do
     ["-I#{Path.join(package.path, "include")}"]
   end
 
   defp remove_lib_prefix("lib" <> libname), do: libname
   defp remove_lib_prefix(libname), do: libname
 
-  defp maybe_download_precompiled_package(_name, nil) do
+  defp maybe_download_package(_name, nil) do
     {:error, "ignored, no URL provided"}
   end
 
-  defp maybe_download_precompiled_package(name, url) do
-    precompiled_path = Toolchain.bundlex_shared_path() |> Path.join("precompiled")
-    File.mkdir_p!(precompiled_path)
-    package_path = Path.join(precompiled_path, Zarex.sanitize(url))
+  defp maybe_download_package(name, url) do
+    packages_path = Toolchain.bundlex_shared_path() |> Path.join("precompiled")
+    File.mkdir_p!(packages_path)
+    package_path = Path.join(packages_path, Zarex.sanitize(url))
     fingerprint_path = Path.join(package_path, @fingerprint_file)
 
     fingerprint_path
@@ -203,7 +203,7 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.Precompiled do
         File.mkdir!(package_path)
 
         try do
-          temporary_destination = Path.join(precompiled_path, "temporary")
+          temporary_destination = Path.join(packages_path, "temporary")
           download(url, temporary_destination)
           Output.info("Successfully downloaded precompiled #{name} build from #{url}")
 
