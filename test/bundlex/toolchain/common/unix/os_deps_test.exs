@@ -2,6 +2,7 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDepsTest do
   use ExUnit.Case, async: false
 
   import Bundlex.Support.PrecompiledPackage
+  import ExUnit.CaptureIO
 
   alias Bundlex.Toolchain.Common.Unix.OSDeps
 
@@ -42,22 +43,6 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDepsTest do
 
     assert native.linker_flags
            |> Enum.any?(&(&1 =~ ~r(^-Wl,-rpath,.+/precompiled_libs/#{@fingerprint}$)))
-  end
-
-  test "tries the next provider when a lib of a package cannot be read", ctx do
-    broken_url = "https://example.com/broken_package.tar.gz"
-    broken_package_dir = downloaded_package(ctx, broken_url, @another_fingerprint, [])
-    broken_lib_dir = Path.join(broken_package_dir, "lib")
-    broken_lib_dir |> Path.join(link_name(:foo)) |> File.write!("not a shared lib")
-
-    package_dir = downloaded_package(ctx, @url, @fingerprint, foo: [])
-
-    [native] =
-      [native(foo: [{:precompiled, broken_url}, {:precompiled, @url}])] |> resolve_and_sync()
-
-    assert "-L#{Path.join(package_dir, "lib")}" in native.linker_flags
-    refute "-L#{broken_lib_dir}" in native.linker_flags
-    assert stored_libs(ctx) == %{@fingerprint => %{short_name(:foo) => :file}}
   end
 
   describe "the libs stored in the priv of the app" do
@@ -108,6 +93,30 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDepsTest do
       |> resolve_and_sync()
 
       assert stored_libs(ctx) == %{@fingerprint => %{short_name(:foo) => :file}}
+    end
+
+    test "are all libs of the package when one of them cannot be read", ctx do
+      package_dir = downloaded_package(ctx, @url, @fingerprint, foo: [], other: [])
+      linker_script = Path.join([package_dir, "lib", link_name(:foo)])
+      File.rm!(linker_script)
+      File.write!(linker_script, "INPUT(#{short_name(:foo)})")
+
+      warning =
+        capture_io(:stderr, fn -> [native(foo: {:precompiled, @url})] |> resolve_and_sync() end)
+
+      assert warning =~ "#{linker_script} is not an ELF or a Mach-O file"
+      assert warning =~ "Copying all libs of the package"
+
+      assert stored_libs(ctx) == %{
+               @fingerprint => %{
+                 link_name(:foo) => :file,
+                 short_name(:foo) => {:link, full_name(:foo)},
+                 full_name(:foo) => :file,
+                 link_name(:other) => {:link, full_name(:other)},
+                 short_name(:other) => {:link, full_name(:other)},
+                 full_name(:other) => :file
+               }
+             }
     end
 
     test "are not copied again when they are already there", ctx do

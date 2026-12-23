@@ -158,7 +158,7 @@ my_native: [
 
 Each OS dependency has a name (here `ffmpeg`) and one or more providers. A provider is a way of getting the libraries of the dependency:
 - `pkg_config` uses the libraries installed in the system and asks `pkg-config` for the compiler and linker flags.
-- `precompiled` downloads an archive with the libraries already compiled, so they do not have to be installed in the system. The archive is expected to have a single top-level directory with the headers in `include` and the libraries in `lib`. Bundlex copies the libraries listed in the provider, and other libraries from the archive that they need, to the `priv` directory of the application, so they end up in its release.
+- `precompiled` downloads an archive with the libraries already compiled, so they do not have to be installed in the system. The archive is expected to have a single top-level directory with the headers in `include` and the libraries in `lib`. Bundlex copies the libraries listed in the provider, and other libraries from the archive that they need, to the `priv` directory of the application, so they end up in its release. If it cannot read one of these libraries, it prints a warning and copies all libraries of the archive.
 
 Bundlex tries the providers in the given order and uses the first one that succeeds. If all of them fail, the compilation fails.
 

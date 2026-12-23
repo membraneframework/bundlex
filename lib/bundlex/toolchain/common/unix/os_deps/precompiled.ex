@@ -33,8 +33,9 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.Precompiled do
     else
       lib_names = lib_names |> Bunch.listify() |> Enum.map(&remove_lib_prefix/1)
 
-      with {:ok, package} <- maybe_download_package(name, url),
-           {:ok, libs} <- find_libs(package, lib_names) do
+      with {:ok, package} <- maybe_download_package(name, url) do
+        libs = find_libs(package, lib_names)
+
         libs_output_path =
           native.app
           |> Toolchain.output_path(native.interface)
@@ -145,8 +146,37 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDeps.Precompiled do
     |> Enum.filter(&(lib_dir |> Path.join(&1) |> File.exists?()))
     |> then(&SharedLibHelper.find_with_dependencies(lib_dir, &1))
     |> case do
-      {:ok, libs} -> {:ok, libs}
-      {:error, reason} -> {:error, "couldn't read the libs of the precompiled package: #{reason}"}
+      {:ok, libs} ->
+        libs
+
+      {:error, reason} ->
+        Output.warn("""
+        Couldn't find which libs of a precompiled package are needed, because #{reason}
+        Copying all libs of the package to `priv`, which makes releases bigger.
+        """)
+
+        find_all_libs(lib_dir, extension)
+    end
+  end
+
+  defp find_all_libs(lib_dir, extension) do
+    lib_dir
+    |> File.ls!()
+    |> Enum.filter(fn name ->
+      String.contains?(name, extension) and lib_dir |> Path.join(name) |> File.regular?()
+    end)
+    |> Map.new(fn name ->
+      path = lib_dir |> Path.join(name) |> real_path()
+      {name, {Path.basename(path), path}}
+    end)
+  end
+
+  defp real_path(path) do
+    path
+    |> File.read_link()
+    |> case do
+      {:ok, target} -> target |> Path.expand(Path.dirname(path)) |> real_path()
+      {:error, _not_a_link} -> path
     end
   end
 
