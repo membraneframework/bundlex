@@ -252,7 +252,7 @@ defmodule Bundlex.Toolchain.Common.Unix.OSDepsTest do
 
   defp resolve_and_sync(natives) do
     {natives, precompiled_libs} = natives |> Enum.map(&OSDeps.resolve_os_deps/1) |> Enum.unzip()
-    OSDeps.sync_precompiled_libs(@app, precompiled_libs)
+    OSDeps.Precompiled.sync_libs(@app, precompiled_libs)
     natives
   end
 

@@ -79,7 +79,7 @@ defmodule Bundlex.Native do
            native_configs
            |> Bunch.Enum.try_map(&resolve_native(&1, erlang, project.src_path, platform)) do
       {commands, precompiled_libs} = resolved_natives |> Enum.unzip()
-      OSDeps.sync_precompiled_libs(project.app, precompiled_libs)
+      OSDeps.Precompiled.sync_libs(project.app, precompiled_libs)
       {:ok, Enum.concat(commands)}
     end
   end
