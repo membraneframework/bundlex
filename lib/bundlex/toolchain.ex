@@ -56,6 +56,13 @@ defmodule Bundlex.Toolchain do
 
   @spec bundlex_shared_path() :: Path.t()
   def bundlex_shared_path() do
-    Path.join(MixHelper.get_priv_dir(:bundlex), "shared")
+    build_path = Mix.Project.build_path()
+
+    # By default the build path is `_build/<env>`, so its parent is shared by the environments.
+    # MIX_BUILD_PATH sets the whole build path, and its parent may be outside of the project.
+    shared_path =
+      if System.get_env("MIX_BUILD_PATH"), do: build_path, else: Path.dirname(build_path)
+
+    Path.join(shared_path, "bundlex")
   end
 end

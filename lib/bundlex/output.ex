@@ -15,4 +15,11 @@ defmodule Bundlex.Output do
   def raise(msg) do
     Mix.raise("Bundlex: " <> msg)
   end
+
+  @spec format_exception(Exception.t()) :: String.t()
+  def format_exception(exception) do
+    Exception.format(:error, exception)
+    |> String.trim()
+    |> String.replace(~r/^/m, "\t")
+  end
 end
